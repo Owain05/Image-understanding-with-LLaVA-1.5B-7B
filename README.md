@@ -1,8 +1,19 @@
-# LLaVA-1.5-7B on a Laptop GPU: POPE and ScienceQA
+# Image Understanding with LLaVA-1.5 (基于LLaVA系列模型的图像理解)
 
-I ran the open-source vision-language model [LLaVA-1.5-7B](https://github.com/haotian-liu/LLaVA) on an 8 GB laptop GPU with 4-bit quantisation. I then checked it on two standard benchmarks: POPE (does the model claim objects that aren't in the image?) and ScienceQA (multiple-choice science questions). Individual lab for the Deep Learning course (深度学习) at Beijing Institute of Technology, spring 2026.
+How well does the open-source vision-language model [LLaVA-1.5-7B](https://github.com/haotian-liu/LLaVA) understand images? I read the LLaVA and LLaVA-1.5 papers, ran the 7B model on an 8 GB laptop GPU with 4-bit quantisation, and tested it on two standard benchmarks: POPE (does the model claim objects that aren't in the image?) and ScienceQA (multiple-choice science questions). I also ran a case study on 7 COCO images. Individual lab for the Deep Learning course (深度学习, Lab 4) at Beijing Institute of Technology, spring 2026.
 
 ![POPE results](assets/pope_results.png)
+
+## The model
+
+LLaVA connects three parts: a frozen CLIP ViT-L/14 image encoder, a projection layer that maps image features into the language model's embedding space, and the Vicuna language model. It is trained in two stages:
+
+1. **Pre-training:** only the projection layer is trained, on 595K image–caption pairs, to align image features with words
+2. **Instruction tuning:** the projection layer and the language model are trained on 158K instruction examples (conversations, detailed descriptions, complex reasoning)
+
+What I found most interesting when reading the paper: GPT-4 generated those 158K examples **without seeing the images**. It was given each image's captions and bounding boxes as text, and asked to write questions and answers as if it could see the picture.
+
+LLaVA-1.5 keeps the design and changes three things: a two-layer MLP (with GELU) instead of a single linear projection; 665K training examples, adding academic VQA data converted into instruction format; and a higher-resolution encoder (CLIP ViT-L/14 at 336×336). Its fixed 336×336 input is also its main limitation for detailed or text-heavy images, which LLaVA-NeXT later addressed with dynamic resolution.
 
 ## Results
 
@@ -21,7 +32,10 @@ POPE asks 8,910 yes/no questions such as "Is there a dog in the image?" about 50
 
 - The 4-bit model matches the paper's F1 almost exactly (85.85 vs 85.9), so 4-bit quantisation costs almost nothing here
 - Recall is the same 79.9% in every split, because the "yes" questions are the same in all three. What changes is precision: 96.9% → 93.1% → 88.6%. The model says "yes" more often to an object that is missing when that object usually appears with what is in the picture (a fork next to a plate, say). That is object hallucination.
+- Accuracy drops from 88.3% (random) to 84.8% (adversarial), a gap of 3.5 points. When asked about an object that usually goes with the scene, the model relies partly on what is *likely* to be there (a language prior) instead of what it sees.
 - The model answers "yes" only 42–45% of the time, while half the questions are "yes". It leans towards "no", so it misses about 1 in 5 objects that *are* there.
+
+Methods proposed to reduce this kind of hallucination include OPERA (penalising over-reliance on a few summary tokens during beam search), VCD (contrasting the output for the real image with the output for a distorted copy), and RLHF-V (fine-tuning on human corrections). I didn't try them here.
 
 ### ScienceQA: what happens without the image
 
@@ -49,13 +63,20 @@ The pattern matches POPE: the main content is right, and the errors are extra ob
 
 ## Running LLaVA on Windows with 8 GB
 
-The official evaluation scripts needed small changes for Windows and 4-bit loading. They're in [`patches/llava-eval-windows-4bit.patch`](patches/llava-eval-windows-4bit.patch):
+Problems I had to solve to get it running:
 
-- `--load-4bit` added to `model_vqa_loader.py` and `model_vqa_science.py`
-- DataLoader `num_workers` 4 → 0, and `conv_mode` passed into the Dataset, because worker processes on Windows can't see the global `args`
-- ScienceQA questions whose image file is missing are answered as text only instead of crashing
+- **Memory:** the 7B model needs about 14 GB in FP16. Loading it in 4-bit (bitsandbytes NF4) brought it down to about 5.2 GB.
+- **PyTorch:** pip installed the CPU-only build, so I reinstalled the CUDA 12.1 build (`torch 2.1.2+cu121`).
+- **Windows multiprocessing:** the official `model_vqa_loader.py` reads the global `args` inside the Dataset, which DataLoader worker processes can't see on Windows. I set `num_workers` to 0 and passed `conv_mode` into the Dataset.
+- **Empty answers:** with an image, LLaVA's `generate()` returns only the new tokens, so the common pattern of slicing off the prompt (`output_ids[0, input_ids.shape[1]:]`) returns nothing. The scripts decode the whole output instead.
+- **Chinese paths:** printing from a path containing Chinese characters raised `UnicodeEncodeError` on Windows, fixed by switching output to UTF-8.
 
-**Scoring fix.** LLaVA's POPE question file spells "image" as "imange" in every "Is there **an** …" question, so matching questions to labels by text silently drops 246 of them. [`scripts/score_pope.py`](scripts/score_pope.py) corrects the typo before matching, so all 8,910 questions are scored.
+The changes to LLaVA's own evaluation scripts are in [`patches/llava-eval-windows-4bit.patch`](patches/llava-eval-windows-4bit.patch): `--load-4bit`, the DataLoader fix, and answering ScienceQA questions as text only when their image file is missing.
+
+### Two scoring problems in POPE
+
+1. **Answers matched to the wrong labels.** LLaVA's `eval_pope.py` pairs answers with labels by position. That works for the adversarial and popular splits, but the random split has 2,910 questions and 3,000 labels, so the pairs drift apart and accuracy falls to **50.55%**. I fixed it by matching each question to its label by (image, question text).
+2. **246 questions dropped.** LLaVA's question file spells "image" as "imange" in every "Is there **an** …" question, so those questions find no label when matched by text. [`scripts/score_pope.py`](scripts/score_pope.py) does the (image, question) matching and corrects the typo first, so all 8,910 questions are scored.
 
 Setup used: RTX 4070 Laptop (8 GB), Windows 11, Python 3.10, PyTorch 2.1.2 + CUDA 12.1, transformers 4.37.2, bitsandbytes 0.45.5. The 4-bit model used about 5.2 GB of GPU memory. POPE took about 74 minutes and ScienceQA about 24.
 
@@ -92,7 +113,7 @@ python scripts/make_charts.py   # redraw assets/*.png from the score files
 scripts/score_pope.py        POPE scoring (fixes the "imange" typo)
 scripts/score_scienceqa.py   ScienceQA scoring with LLaVA's rules, split by subset
 scripts/run_case_test.py     the 7-image case study
-scripts/run_inference.py     ask one question about one image
+scripts/run_inference.py     ask one question about one image (python scripts/run_inference.py --image-path ... --question ...)
 scripts/make_charts.py       redraw the two charts from results/*/scores.json
 patches/                     changes to the LLaVA eval scripts
 results/                     raw model answers and scores
@@ -111,3 +132,6 @@ images/                      the 7 case-study images (from COCO val2014)
 - Liu et al., *Improved Baselines with Visual Instruction Tuning*, CVPR 2024
 - Li et al., *Evaluating Object Hallucination in Large Vision-Language Models* (POPE), EMNLP 2023
 - Lu et al., *Learn to Explain: Multimodal Reasoning via Thought Chains for Science Question Answering* (ScienceQA), NeurIPS 2022
+- Huang et al., *OPERA: Alleviating Hallucination in Multi-Modal Large Language Models via Over-Trust Penalty and Retrospection-Allocation*, CVPR 2024
+- Leng et al., *Mitigating Object Hallucinations in Large Vision-Language Models through Visual Contrastive Decoding* (VCD), CVPR 2024
+- Yu et al., *RLHF-V: Towards Trustworthy MLLMs via Behavior Alignment from Fine-grained Correctional Human Feedback*, CVPR 2024

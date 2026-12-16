@@ -101,7 +101,9 @@ def inference_single(
         )
 
     # 解码输出
-    outputs = tokenizer.decode(output_ids[0, input_ids.shape[1]:]).strip()
+    # With images, LLaVA's generate() returns only the new tokens, so slicing off
+    # input_ids.shape[1] tokens (as older examples do) leaves an empty answer.
+    outputs = tokenizer.batch_decode(output_ids, skip_special_tokens=True)[0].strip()
     if outputs.endswith(stop_str):
         outputs = outputs[:-len(stop_str)].strip()
 
