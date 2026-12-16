@@ -1,0 +1,33 @@
+{
+  "all": {
+    "correct": 2820,
+    "total": 4241,
+    "accuracy": 66.49
+  },
+  "text only": {
+    "correct": 1543,
+    "total": 2224,
+    "accuracy": 69.38
+  },
+  "language science": {
+    "correct": 714,
+    "total": 1100,
+    "accuracy": 64.91
+  },
+  "with image (image not given)": {
+    "correct": 1277,
+    "total": 2017,
+    "accuracy": 63.31
+  },
+  "natural science": {
+    "correct": 1504,
+    "total": 2252,
+    "accuracy": 66.79
+  },
+  "social science": {
+    "correct": 602,
+    "total": 889,
+    "accuracy": 67.72
+  },
+  "unparsed_answers": 71
+}

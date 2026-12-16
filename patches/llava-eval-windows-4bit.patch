@@ -1,0 +1,127 @@
+Changes made to the official LLaVA repo (haotian-liu/LLaVA, commit c121f04) to run the
+evaluation on a Windows laptop with an 8 GB GPU.
+
+- model_vqa_loader.py: add --load-4bit; DataLoader num_workers 4 -> 0 (Windows
+  multiprocessing); pass conv_mode into the Dataset instead of reading the global args,
+  which worker processes can't see on Windows.
+- model_vqa_science.py: add --load-4bit; if a question's image file is missing, answer it
+  as text only instead of crashing.
+
+Apply with:  cd LLaVA && git apply ../patches/llava-eval-windows-4bit.patch
+
+diff --git a/llava/eval/model_vqa_loader.py b/llava/eval/model_vqa_loader.py
+index d435b7d..d0bdc14 100644
+--- a/llava/eval/model_vqa_loader.py
++++ b/llava/eval/model_vqa_loader.py
+@@ -29,12 +29,13 @@ def get_chunk(lst, n, k):
+
+ # Custom dataset class
+ class CustomDataset(Dataset):
+-    def __init__(self, questions, image_folder, tokenizer, image_processor, model_config):
++    def __init__(self, questions, image_folder, tokenizer, image_processor, model_config, conv_mode="llava_v1"):
+         self.questions = questions
+         self.image_folder = image_folder
+         self.tokenizer = tokenizer
+         self.image_processor = image_processor
+         self.model_config = model_config
++        self.conv_mode = conv_mode
+
+     def __getitem__(self, index):
+         line = self.questions[index]
+@@ -45,7 +46,7 @@ def __getitem__(self, index):
+         else:
+             qs = DEFAULT_IMAGE_TOKEN + '\n' + qs
+
+-        conv = conv_templates[args.conv_mode].copy()
++        conv = conv_templates[self.conv_mode].copy()
+         conv.append_message(conv.roles[0], qs)
+         conv.append_message(conv.roles[1], None)
+         prompt = conv.get_prompt()
+@@ -69,9 +70,9 @@ def collate_fn(batch):
+
+
+ # DataLoader
+-def create_data_loader(questions, image_folder, tokenizer, image_processor, model_config, batch_size=1, num_workers=4):
++def create_data_loader(questions, image_folder, tokenizer, image_processor, model_config, batch_size=1, num_workers=0, conv_mode="llava_v1"):
+     assert batch_size == 1, "batch_size must be 1"
+-    dataset = CustomDataset(questions, image_folder, tokenizer, image_processor, model_config)
++    dataset = CustomDataset(questions, image_folder, tokenizer, image_processor, model_config, conv_mode=conv_mode)
+     data_loader = DataLoader(dataset, batch_size=batch_size, num_workers=num_workers, shuffle=False, collate_fn=collate_fn)
+     return data_loader
+
+@@ -81,7 +82,7 @@ def eval_model(args):
+     disable_torch_init()
+     model_path = os.path.expanduser(args.model_path)
+     model_name = get_model_name_from_path(model_path)
+-    tokenizer, model, image_processor, context_len = load_pretrained_model(model_path, args.model_base, model_name)
++    tokenizer, model, image_processor, context_len = load_pretrained_model(model_path, args.model_base, model_name, load_4bit=args.load_4bit)
+
+     questions = [json.loads(q) for q in open(os.path.expanduser(args.question_file), "r")]
+     questions = get_chunk(questions, args.num_chunks, args.chunk_idx)
+@@ -93,7 +94,7 @@ def eval_model(args):
+         args.conv_mode = args.conv_mode + '_mmtag'
+         print(f'It seems that this is a plain model, but it is not using a mmtag prompt, auto switching to {args.conv_mode}.')
+
+-    data_loader = create_data_loader(questions, args.image_folder, tokenizer, image_processor, model.config)
++    data_loader = create_data_loader(questions, args.image_folder, tokenizer, image_processor, model.config, conv_mode=args.conv_mode)
+
+     for (input_ids, image_tensor, image_sizes), line in tqdm(zip(data_loader, questions), total=len(questions)):
+         idx = line["question_id"]
+@@ -135,6 +136,7 @@ def eval_model(args):
+     parser.add_argument("--conv-mode", type=str, default="llava_v1")
+     parser.add_argument("--num-chunks", type=int, default=1)
+     parser.add_argument("--chunk-idx", type=int, default=0)
++    parser.add_argument("--load-4bit", action="store_true")
+     parser.add_argument("--temperature", type=float, default=0.2)
+     parser.add_argument("--top_p", type=float, default=None)
+     parser.add_argument("--num_beams", type=int, default=1)
+diff --git a/llava/eval/model_vqa_science.py b/llava/eval/model_vqa_science.py
+index 90fc681..fd1565a 100644
+--- a/llava/eval/model_vqa_science.py
++++ b/llava/eval/model_vqa_science.py
+@@ -31,7 +31,7 @@ def eval_model(args):
+     disable_torch_init()
+     model_path = os.path.expanduser(args.model_path)
+     model_name = get_model_name_from_path(model_path)
+-    tokenizer, model, image_processor, context_len = load_pretrained_model(model_path, args.model_base, model_name)
++    tokenizer, model, image_processor, context_len = load_pretrained_model(model_path, args.model_base, model_name, load_4bit=args.load_4bit)
+
+     questions = json.load(open(os.path.expanduser(args.question_file), "r"))
+     questions = get_chunk(questions, args.num_chunks, args.chunk_idx)
+@@ -46,15 +46,20 @@ def eval_model(args):
+
+         if 'image' in line:
+             image_file = line["image"]
+-            image = Image.open(os.path.join(args.image_folder, image_file))
+-            image_tensor = process_images([image], image_processor, model.config)[0]
+-            images = image_tensor.unsqueeze(0).half().cuda()
+-            image_sizes = [image.size]
+-            if getattr(model.config, 'mm_use_im_start_end', False):
+-                qs = DEFAULT_IM_START_TOKEN + DEFAULT_IMAGE_TOKEN + DEFAULT_IM_END_TOKEN + '\n' + qs
++            image_full_path = os.path.join(args.image_folder, image_file)
++            if os.path.exists(image_full_path):
++                image = Image.open(image_full_path)
++                image_tensor = process_images([image], image_processor, model.config)[0]
++                images = image_tensor.unsqueeze(0).half().cuda()
++                image_sizes = [image.size]
++                if getattr(model.config, 'mm_use_im_start_end', False):
++                    qs = DEFAULT_IM_START_TOKEN + DEFAULT_IMAGE_TOKEN + DEFAULT_IM_END_TOKEN + '\n' + qs
++                else:
++                    qs = DEFAULT_IMAGE_TOKEN + '\n' + qs
++                cur_prompt = '<image>' + '\n' + cur_prompt
+             else:
+-                qs = DEFAULT_IMAGE_TOKEN + '\n' + qs
+-            cur_prompt = '<image>' + '\n' + cur_prompt
++                images = None
++                image_sizes = None
+         else:
+             images = None
+             image_sizes = None
+@@ -104,6 +109,7 @@ def eval_model(args):
+     parser.add_argument("--num-chunks", type=int, default=1)
+     parser.add_argument("--chunk-idx", type=int, default=0)
+     parser.add_argument("--temperature", type=float, default=0.2)
++    parser.add_argument("--load-4bit", action="store_true")
+     parser.add_argument("--answer-prompter", action="store_true")
+     parser.add_argument("--single-pred-prompt", action="store_true")
+     args = parser.parse_args()

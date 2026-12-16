@@ -1,0 +1,33 @@
+{
+  "adversarial": {
+    "n": 3000,
+    "unmatched": 0,
+    "accuracy": 84.8,
+    "precision": 88.61,
+    "recall": 79.87,
+    "f1": 84.01,
+    "yes_ratio": 45.07
+  },
+  "popular": {
+    "n": 3000,
+    "unmatched": 0,
+    "accuracy": 86.97,
+    "precision": 93.08,
+    "recall": 79.87,
+    "f1": 85.97,
+    "yes_ratio": 42.9
+  },
+  "random": {
+    "n": 2910,
+    "unmatched": 0,
+    "accuracy": 88.32,
+    "precision": 96.93,
+    "recall": 79.87,
+    "f1": 87.57,
+    "yes_ratio": 42.47
+  },
+  "average": {
+    "accuracy": 86.7,
+    "f1": 85.85
+  }
+}

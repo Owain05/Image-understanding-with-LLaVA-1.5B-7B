@@ -1,0 +1,62 @@
+{
+  "model": "LLaVA-1.5-7B (4-bit)",
+  "cases": [
+    {
+      "case_id": 1,
+      "type": "detailed_description",
+      "image": "COCO_val2014_000000001171.jpg",
+      "question": "Please provide a detailed description of this image, including all objects, people, and activities you can see.",
+      "answer": "The image features a large, old-fashioned train engine sitting on a track, surrounded by a fence. The train is decorated with Christmas lights, giving it a festive appearance. The train is positioned in front of a mountain, adding to the scenic backdrop.\n\nIn the scene, there are several cars and trucks parked nearby, with one car located on the left side of the train and two trucks on the right side. Additionally, there are two people visible in the image, one standing closer to the left side of the train and the other near the center.",
+      "inference_time": 9.52
+    },
+    {
+      "case_id": 2,
+      "type": "object_counting",
+      "image": "COCO_val2014_000000003845.jpg",
+      "question": "How many people can you see in this image? If there are no people, describe the main objects instead.",
+      "answer": "There are no people visible in the image. The main objects are a plate of food, which includes rice and vegetables, and a fork.",
+      "inference_time": 2.25
+    },
+    {
+      "case_id": 3,
+      "type": "scene_understanding",
+      "image": "COCO_val2014_000000006033.jpg",
+      "question": "What is the setting or location of this scene? Describe the environment and atmosphere.",
+      "answer": "The scene takes place in a dirt lot, where a man is standing next to a brown and white cow. The environment appears to be rural or countryside, with a bus parked nearby. The atmosphere seems to be casual and relaxed, as the man is holding the cow and interacting with it. The presence of the bus suggests that this location might be a stop or resting point for travelers or locals.",
+      "inference_time": 6.19
+    },
+    {
+      "case_id": 4,
+      "type": "spatial_relationship",
+      "image": "COCO_val2014_000000007320.jpg",
+      "question": "Describe the spatial relationships between the main objects in this image. Where is each object relative to the others?",
+      "answer": "In the image, there is a person holding a Wii remote in their hand, which is located in the foreground. The television screen is positioned behind the person, displaying a video game. The person is standing in front of the television, and there are other people in the background, possibly watching the game or waiting for their turn to play. The scene suggests a social gathering or event where people are enjoying the video game together.",
+      "inference_time": 6.19
+    },
+    {
+      "case_id": 5,
+      "type": "activity_recognition",
+      "image": "COCO_val2014_000000007795.jpg",
+      "question": "What activities or actions are taking place in this image?",
+      "answer": "In the image, there are two beds in a bedroom, one of which is neatly made with a white comforter. The other bed is unmade, and there is a towel on it. The room also features a window, a door, and a painting on the wall. The presence of a towel on the unmade bed suggests that someone might have recently used the bed or is about to use it. The overall scene depicts a typical bedroom setting with a focus on the beds and their arrangement.",
+      "inference_time": 7.5
+    },
+    {
+      "case_id": 6,
+      "type": "cot_reasoning",
+      "image": "COCO_val2014_000000008749.jpg",
+      "question": "Is this image taken indoors or outdoors? What time of day does it appear to be? Answer with step-by-step reasoning.",
+      "answer": "The image is taken indoors, likely in a restaurant or a similar setting. The presence of a dining table, a pizza, and a glass of beer suggests that this is a social gathering or a meal. The time of day appears to be during the evening, as the lighting and the presence of a glass of beer indicate a more relaxed and leisurely atmosphere.",
+      "inference_time": 5.86,
+      "note": "Chain-of-Thought prompting"
+    },
+    {
+      "case_id": 7,
+      "type": "binary_with_explanation",
+      "image": "COCO_val2014_000000011241.jpg",
+      "question": "Is there a person in this image? Answer yes or no, then explain what you see.",
+      "answer": "No",
+      "inference_time": 0.46
+    }
+  ]
+}
