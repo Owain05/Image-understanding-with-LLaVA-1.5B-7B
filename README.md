@@ -24,7 +24,7 @@ LLaVA-1.5 keeps the design and changes three things: a two-layer MLP (with GELU)
 | ScienceQA, all 4,241 test questions | 66.49% (no images given) | – |
 | ScienceQA, the 2,017 image questions | 63.31% (no images given) | 66.8% (with images) |
 
-The paper numbers are from the LLaVA model zoo (`docs/MODEL_ZOO.md`, row *LLaVA-1.5 7B full_ft-1e*).
+The paper numbers are from the LLaVA model zoo (`docs/MODEL_ZOO.md`, row *LLaVA-1.5 7B full_ft-1e*). The POPE numbers here are scored on all 8,910 questions. The lab report scored the 8,664 questions whose text matched the label files exactly, which gives an average accuracy of 86.77%.
 
 ### POPE: hallucination
 
@@ -41,9 +41,9 @@ Methods proposed to reduce this kind of hallucination include OPERA (penalising 
 
 ![ScienceQA results](assets/scienceqa_results.png)
 
-I couldn't get the ScienceQA test images, so all 4,241 questions were answered from the text alone. The image questions still reached 63.3%, only 3.5 points below the paper's 66.8% *with* images. So a large part of ScienceQA's "image" questions can be answered from the question text and the model's general knowledge. Because of the missing images, this run is not a reproduction of the ScienceQA score.
+This run is text-only: the test images were not used, so all 4,241 questions were answered from the question, the options and the context text. The image questions still reached 63.3%, only 3.5 points below the paper's 66.8% *with* images. So a large part of ScienceQA's "image" questions can be answered from the question text and the model's general knowledge. This makes it a text-only baseline, not a reproduction of the paper's ScienceQA score.
 
-71 answers (1.7%) couldn't be parsed into an option letter, mostly long explanations that never state "The answer is X". They count as wrong, as in LLaVA's own scoring script.
+71 answers (1.7%) don't contain an option letter, mostly long explanations without "The answer is X". They count as wrong, following LLaVA's own scoring script.
 
 ### Case study: 7 COCO images
 
@@ -61,24 +61,25 @@ I couldn't get the ScienceQA test images, so all 4,241 questions were answered f
 
 The pattern matches POPE: the main content is right, and the errors are extra objects or details that a scene like this *usually* has.
 
-## Running LLaVA on Windows with 8 GB
+## Experiment setup
 
-Problems I had to solve to get it running:
+**Hardware and software:** RTX 4070 Laptop GPU (8 GB), Windows 11, Python 3.10, PyTorch 2.1.2 + CUDA 12.1, transformers 4.37.2, bitsandbytes 0.45.5.
 
-- **Memory:** the 7B model needs about 14 GB in FP16. Loading it in 4-bit (bitsandbytes NF4) brought it down to about 5.2 GB.
-- **PyTorch:** pip installed the CPU-only build, so I reinstalled the CUDA 12.1 build (`torch 2.1.2+cu121`).
-- **Windows multiprocessing:** the official `model_vqa_loader.py` reads the global `args` inside the Dataset, which DataLoader worker processes can't see on Windows. I set `num_workers` to 0 and passed `conv_mode` into the Dataset.
-- **Empty answers:** with an image, LLaVA's `generate()` returns only the new tokens, so the common pattern of slicing off the prompt (`output_ids[0, input_ids.shape[1]:]`) returns nothing. The scripts decode the whole output instead.
-- **Chinese paths:** printing from a path containing Chinese characters raised `UnicodeEncodeError` on Windows, fixed by switching output to UTF-8.
+**Model loading:** LLaVA-1.5-7B in FP16 needs about 14 GB of GPU memory. It is loaded in 4-bit (bitsandbytes NF4) through LLaVA's `load_4bit` option, which brings it to about 5.2 GB.
 
-The changes to LLaVA's own evaluation scripts are in [`patches/llava-eval-windows-4bit.patch`](patches/llava-eval-windows-4bit.patch): `--load-4bit`, the DataLoader fix, and answering ScienceQA questions as text only when their image file is missing.
+**Inference:** greedy decoding (temperature 0), conversation template `llava_v1`, one question per prompt. POPE took about 74 minutes and ScienceQA about 24.
 
-### Two scoring problems in POPE
+**POPE scoring:** each answer is matched to its label by image and question text, then counted as yes or no. The question file spells "image" as "imange" in the "Is there an …" questions, so the spelling is normalised before matching. Matching by text matters here because the random split has 2,910 questions but 3,000 labels, so pairing answers and labels by position would put them out of line.
 
-1. **Answers matched to the wrong labels.** LLaVA's `eval_pope.py` pairs answers with labels by position. That works for the adversarial and popular splits, but the random split has 2,910 questions and 3,000 labels, so the pairs drift apart and accuracy falls to **50.55%**. I fixed it by matching each question to its label by (image, question text).
-2. **246 questions dropped.** LLaVA's question file spells "image" as "imange" in every "Is there **an** …" question, so those questions find no label when matched by text. [`scripts/score_pope.py`](scripts/score_pope.py) does the (image, question) matching and corrects the typo first, so all 8,910 questions are scored. My lab report was scored before this fix, on the 8,664 questions that matched (adversarial 84.91%, popular 87.14%, random 88.25%, average **86.77%**). With the typo fixed, the same answers give 84.80%, 86.97% and 88.32%, average **86.70%**. The model answers are identical; only the number of questions scored differs.
+**ScienceQA scoring:** the option letter is read from the answer with LLaVA's rules, and accuracy is reported overall, for image and text-only questions, and by subject.
 
-Setup used: RTX 4070 Laptop (8 GB), Windows 11, Python 3.10, PyTorch 2.1.2 + CUDA 12.1, transformers 4.37.2, bitsandbytes 0.45.5. The 4-bit model used about 5.2 GB of GPU memory. POPE took about 74 minutes and ScienceQA about 24.
+**Changes to LLaVA's evaluation scripts** ([`patches/llava-eval-windows-4bit.patch`](patches/llava-eval-windows-4bit.patch)):
+
+- a `--load-4bit` option in `model_vqa_loader.py` and `model_vqa_science.py`
+- `num_workers=0` and `conv_mode` passed into the Dataset, so the DataLoader runs on Windows
+- text-only answering for ScienceQA questions without an image file
+
+The case-study and single-image scripts (`scripts/run_case_test.py`, `scripts/run_inference.py`) decode the full generated output, because with an image LLaVA's `generate()` returns only the new tokens. They also write UTF-8 console output, for paths with Chinese characters.
 
 ## Reproduce
 
@@ -110,7 +111,7 @@ python scripts/make_charts.py   # redraw assets/*.png from the score files
 ## What's here
 
 ```
-scripts/score_pope.py        POPE scoring (fixes the "imange" typo)
+scripts/score_pope.py        POPE scoring, matched by image and question
 scripts/score_scienceqa.py   ScienceQA scoring with LLaVA's rules, split by subset
 scripts/run_case_test.py     the 7-image case study
 scripts/run_inference.py     ask one question about one image (python scripts/run_inference.py --image-path ... --question ...)
@@ -124,7 +125,7 @@ images/                      the 7 case-study images (from COCO val2014)
 
 - Re-run ScienceQA with the test images to get a real comparison with the paper
 - Compare 4-bit with 8-bit and FP16 on POPE, to measure the cost of quantisation directly
-- Score a chain-of-thought prompt against the plain prompt on ScienceQA. `chain_of_thought.py` was written for this but never scored, so it isn't included.
+- Score a chain-of-thought prompt against the plain prompt on ScienceQA
 
 ## References
 
