@@ -121,10 +121,19 @@ results/                     raw model answers and scores
 images/                      the 7 case-study images (from COCO val2014)
 ```
 
+## Limitations
+
+- **ScienceQA without images.** The test images were not used, so the ScienceQA numbers are a text-only baseline. They show how much of the benchmark can be answered from text, but they are not a reproduction of the paper's score.
+- **Only 4-bit was run.** The model was never run in 8-bit or FP16 on this machine. The claim that 4-bit costs almost nothing rests on comparing my F1 with the paper's full-precision F1, not on a direct comparison.
+- **Chain-of-thought was not measured.** Case 6 uses a step-by-step prompt ("Please think step by step before giving your final answer."), but only that prompt was run. There is no plain-prompt answer to the same question to compare against, and no CoT run on a benchmark. So this repo makes no claim about whether CoT helps.
+- **The case study is small and qualitative.** It covers 7 images with one question each, and the right/wrong column is my own reading of the images.
+- **One run, one setting.** Each benchmark was run once with greedy decoding. There are no repeated runs or other decoding settings, and no hallucination-reduction method was tried.
+- **Unparsed answers count as wrong.** On ScienceQA, 71 answers (1.7%) have no option letter and are scored as wrong. That lowers the score slightly compared with reading the answers by hand.
+
 ## Next steps
 
-- Re-run ScienceQA with the test images to get a real comparison with the paper
-- Compare 4-bit with 8-bit and FP16 on POPE, to measure the cost of quantisation directly
+- Re-run ScienceQA with the test images, for a real comparison with the paper
+- Run POPE in 8-bit and FP16 on the same questions, to measure the cost of quantisation directly
 - Score a chain-of-thought prompt against the plain prompt on ScienceQA
 
 ## References
