@@ -76,7 +76,7 @@ The changes to LLaVA's own evaluation scripts are in [`patches/llava-eval-window
 ### Two scoring problems in POPE
 
 1. **Answers matched to the wrong labels.** LLaVA's `eval_pope.py` pairs answers with labels by position. That works for the adversarial and popular splits, but the random split has 2,910 questions and 3,000 labels, so the pairs drift apart and accuracy falls to **50.55%**. I fixed it by matching each question to its label by (image, question text).
-2. **246 questions dropped.** LLaVA's question file spells "image" as "imange" in every "Is there **an** …" question, so those questions find no label when matched by text. [`scripts/score_pope.py`](scripts/score_pope.py) does the (image, question) matching and corrects the typo first, so all 8,910 questions are scored.
+2. **246 questions dropped.** LLaVA's question file spells "image" as "imange" in every "Is there **an** …" question, so those questions find no label when matched by text. [`scripts/score_pope.py`](scripts/score_pope.py) does the (image, question) matching and corrects the typo first, so all 8,910 questions are scored. My lab report was scored before this fix, on the 8,664 questions that matched (adversarial 84.91%, popular 87.14%, random 88.25%, average **86.77%**). With the typo fixed, the same answers give 84.80%, 86.97% and 88.32%, average **86.70%**. The model answers are identical; only the number of questions scored differs.
 
 Setup used: RTX 4070 Laptop (8 GB), Windows 11, Python 3.10, PyTorch 2.1.2 + CUDA 12.1, transformers 4.37.2, bitsandbytes 0.45.5. The 4-bit model used about 5.2 GB of GPU memory. POPE took about 74 minutes and ScienceQA about 24.
 
